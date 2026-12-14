@@ -1,3 +1,5 @@
+import { renderShareImage } from './share.js';
+
 // ---------- helpers ----------
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -46,7 +48,10 @@ const state = {
   source: saved.source ?? 'tmdb',
   config: { tmdb: false },
   openId: null,
+  selecting: false, // share mode: tapping a card picks it instead of opening it
+  picked: [], // ids in pick order (= order in the image)
 };
+const MAX_PICK = 9;
 const persist = () =>
   localStorage.setItem('watchlist:ui', JSON.stringify({ type: state.type, status: state.status, source: state.source }));
 
@@ -105,8 +110,14 @@ function updateCounts() {
 }
 
 function card(it) {
-  return h('button', { class: 'card', 'data-id': it.id, onclick: () => toggle(it.id) },
+  const pick = state.picked.indexOf(it.id) + 1;
+  return h('button', {
+    class: ['card', state.selecting && 'selectable', pick && 'picked'].filter(Boolean).join(' '),
+    'data-id': it.id,
+    onclick: () => (state.selecting ? togglePick(it.id) : toggle(it.id)),
+  },
     h('div', { class: 'poster' },
+      state.selecting && h('span', { class: 'pick-mark' }, pick || ''),
       it.poster ? h('img', { src: it.poster, alt: '', loading: 'lazy' }) : h('div', { class: 'no-poster' }, it.title),
       state.type === 'all' && h('span', { class: `badge ${it.mediaType}` }, TYPE_LABEL[it.mediaType]),
       it.myRating && h('span', { class: 'my-rating' }, '★'.repeat(it.myRating)),
@@ -315,6 +326,116 @@ function detail(it) {
     ),
   );
 }
+
+// ---------- share ----------
+const selectBar = $('#select-bar');
+const shareDialog = $('#share-dialog');
+const shareTitle = $('#share-title');
+let shareBlob = null;
+let shareUrl = null;
+
+function updateSelectBar() {
+  const n = state.picked.length;
+  $('#select-count').textContent = n ? `已選 ${n} / ${MAX_PICK}` : `點選要分享的作品（最多 ${MAX_PICK} 部）`;
+  $('#select-go').disabled = n === 0;
+}
+
+function enterSelect() {
+  state.openId = null;
+  state.selecting = true;
+  state.picked = [];
+  selectBar.hidden = false;
+  document.body.classList.add('selecting');
+  updateSelectBar();
+  render();
+}
+
+function exitSelect() {
+  state.selecting = false;
+  state.picked = [];
+  selectBar.hidden = true;
+  document.body.classList.remove('selecting');
+  render();
+}
+
+function togglePick(id) {
+  const i = state.picked.indexOf(id);
+  if (i >= 0) state.picked.splice(i, 1);
+  else if (state.picked.length >= MAX_PICK) return toast(`一張圖最多 ${MAX_PICK} 部`);
+  else state.picked.push(id);
+  // Renumber in place (no re-render, so the scroll position stays put).
+  for (const el of grid.querySelectorAll('.card')) {
+    const n = state.picked.indexOf(Number(el.dataset.id)) + 1;
+    el.classList.toggle('picked', n > 0);
+    el.querySelector('.pick-mark').textContent = n || '';
+  }
+  updateSelectBar();
+}
+
+const SHARE_TITLES = { want: '想看清單', watching: '正在看', done: '看完了', rec: '不能只有我看到', dropped: '棄坑清單' };
+function defaultShareTitle(items) {
+  const statuses = new Set(items.map((it) => it.status));
+  return statuses.size === 1 ? SHARE_TITLES[[...statuses][0]] : '我的待看清單';
+}
+
+let renderSeq = 0;
+async function buildShareImage() {
+  const items = state.picked.map((id) => state.items.find((it) => it.id === id)).filter(Boolean);
+  const seq = ++renderSeq;
+  const status = $('#share-status');
+  const img = $('#share-img');
+  status.hidden = false;
+  status.textContent = '產生中…';
+  $('#do-share').disabled = true;
+  try {
+    const date = new Date().toLocaleDateString('zh-TW', { year: 'numeric', month: 'numeric', day: 'numeric' });
+    const blob = await renderShareImage(items, { title: shareTitle.value.trim() || defaultShareTitle(items), subtitle: `${items.length} 部 · ${date}` });
+    if (seq !== renderSeq) return;
+    if (shareUrl) URL.revokeObjectURL(shareUrl);
+    shareBlob = blob;
+    shareUrl = URL.createObjectURL(blob);
+    img.src = shareUrl;
+    img.hidden = false;
+    status.hidden = true;
+    $('#do-download').href = shareUrl;
+    $('#do-share').disabled = false;
+  } catch (e) {
+    if (seq === renderSeq) status.textContent = `產生失敗：${e.message}`;
+  }
+}
+
+$('#open-share').addEventListener('click', () => (state.selecting ? exitSelect() : enterSelect()));
+$('#select-cancel').addEventListener('click', exitSelect);
+$('#select-go').addEventListener('click', () => {
+  shareTitle.value = '';
+  shareTitle.placeholder = defaultShareTitle(state.picked.map((id) => state.items.find((it) => it.id === id)));
+  $('#share-img').hidden = true;
+  shareDialog.showModal();
+  buildShareImage();
+});
+$('#close-share').addEventListener('click', () => shareDialog.close());
+
+let titleTimer;
+shareTitle.addEventListener('input', (e) => {
+  if (e.isComposing) return;
+  clearTimeout(titleTimer);
+  titleTimer = setTimeout(buildShareImage, 500);
+});
+shareTitle.addEventListener('compositionend', () => { clearTimeout(titleTimer); titleTimer = setTimeout(buildShareImage, 500); });
+
+$('#do-share').addEventListener('click', async () => {
+  if (!shareBlob) return;
+  const file = new File([shareBlob], '待看清單.jpg', { type: 'image/jpeg' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+    } catch (e) {
+      if (e.name !== 'AbortError') toast(`分享失敗：${e.message}`);
+    }
+  } else {
+    $('#do-download').click(); // desktop browsers without file sharing: just download it
+  }
+});
 
 // ---------- filters ----------
 $('#type-filter').addEventListener('click', (e) => {

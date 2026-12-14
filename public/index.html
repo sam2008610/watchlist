@@ -15,7 +15,10 @@
   <div id="ambient" aria-hidden="true"><div class="layer"></div><div class="layer"></div></div>
   <header class="top">
     <h1>待看清單</h1>
-    <button id="open-search" class="icon-btn" aria-label="新增">＋</button>
+    <div class="top-actions">
+      <button id="open-share" class="text-btn">分享</button>
+      <button id="open-search" class="icon-btn" aria-label="新增">＋</button>
+    </div>
   </header>
 
   <nav class="filters">
@@ -51,6 +54,30 @@
       <input id="q" type="search" placeholder="搜尋片名…" autocomplete="off" enterkeyhint="search">
       <p id="search-hint" class="hint"></p>
       <ul id="results" class="results"></ul>
+    </div>
+  </dialog>
+
+  <div id="select-bar" class="select-bar" hidden>
+    <span id="select-count"></span>
+    <button id="select-cancel" class="text-btn">取消</button>
+    <button id="select-go" class="primary-btn" disabled>產生圖片</button>
+  </div>
+
+  <dialog id="share-dialog">
+    <div class="sheet share-sheet">
+      <div class="sheet-head">
+        <strong>分享圖片</strong>
+        <button id="close-share" class="text-btn">返回</button>
+      </div>
+      <input id="share-title" type="text" placeholder="標題" autocomplete="off" maxlength="30">
+      <div class="share-preview">
+        <p id="share-status" class="hint">產生中…</p>
+        <img id="share-img" alt="分享預覽" hidden>
+      </div>
+      <div class="share-actions">
+        <button id="do-share" class="primary-btn" disabled>分享</button>
+        <a id="do-download" class="secondary-btn" download="待看清單.jpg">下載圖片</a>
+      </div>
     </div>
   </dialog>
 
