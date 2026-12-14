@@ -1,6 +1,7 @@
 // Metadata sources, normalized to one shape:
 // { source, sourceId, mediaType: 'movie'|'tv'|'anime', title, subtitle, year, poster,
 //   backdrop, overview, genres: [], score (0–10), facts: [{label, value}], url }
+import * as OpenCC from 'opencc-js';
 import { HttpError } from '../../lib/server.js';
 
 const TIMEOUT = 8000;
@@ -128,19 +129,13 @@ const HAN = /\p{Script=Han}/u;
 const KANA_HANGUL = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 // Japanese shinjitai forms that never appear in Chinese text: marks a kanji-only Japanese title.
 const JP_ONLY = new Set('呪廻渋懐戦訳歩単円済関図発広応読売実黒伝気変剣様駅楽経検沢転鉄弾険継続絵縁巻蔵賛闘');
-// Common simplified-only characters, used to prefer a Traditional title when there are several.
-const SIMPLIFIED = new Set(
-  '进击们这说话时间门马鸟龙东车线网体学点与为从无来对开关长发书读红绿蓝种个级战术灭恋爱声恶归钢炼约终乐园' +
-  '剑传异兽杀谍过冻饭团转经梦乡赛银辉罗满迟岛诡记议论顺练风飞鱼尔妈齿韩虽质买卖实结给续选还让设语请谁谢贝' +
-  '贵费软轮边达运远连适页顶项须领题颜饮馆验骑图国圆场块坚处备复够头夺妇孙宁宝宠对寻导层岁师带帮庆库应废弃张' +
-  '弹录彻总戏户执扩扫扬护报拥择挂挡挥损换据摄摆断显晓机杂权条极构枪标树样桥档检楼横欢残毕气汇汉没泪泽洁浅' +
-  '测济浓涛润渊渐湾湿灯灵灾烂烟热爷牵犹狱狮独猎献环现电画疗疯盐监盖盘矿码确礼祸离积称稳穷窃竞笔简紧纠纪纯纸' +
-  '组细织绍绑绕绘络绝统继绳维综缓编缘缩罚职联聪胜脑脸艺节药获虑虚补袭装见观规视觉触计认讨训讯讲许访证评识诉' +
-  '词译试诗诚询该详误课调谈谋谓贡财责败货购贴贷贸资赏赔赚赞赶跃践踪轨轰轻载较辅辈输辞辩迁迈违递逻遗邻释针钟' +
-  '钥钱铁铃铜银链锁锋错镜闪闭问闯闲闹闻阁阅队阳阴阵阶际陆陈险随隐难雾静页预频饰饱驱驶驾骗鲜鸡鸣黄齐龄龟',
-);
-
-const simplifiedCount = (s) => [...s].filter((c) => SIMPLIFIED.has(c)).length;
+const toTW = OpenCC.Converter({ from: 'cn', to: 'tw' });
+// How many characters OpenCC would change, i.e. how "Simplified" a title is.
+const simplifiedCount = (s) => {
+  const a = [...s];
+  const b = [...toTW(s)];
+  return a.filter((c, i) => c !== b[i]).length + Math.abs(a.length - b.length);
+};
 
 // AniList has no Chinese title field, but synonyms often include one (Traditional or Simplified).
 function chineseTitle(m) {
@@ -149,7 +144,8 @@ function chineseTitle(m) {
     .map((s) => s.replace(/\s+/g, " ").trim())
     .filter((s) => HAN.test(s) && !KANA_HANGUL.test(s) && s !== native && ![...s].some((c) => JP_ONLY.has(c)));
   if (!candidates.length) return null;
-  return candidates.reduce((best, s) => (simplifiedCount(s) < simplifiedCount(best) ? s : best));
+  // Prefer a native Traditional synonym (keeps Taiwan's official naming), then convert whatever is left.
+  return toTW(candidates.reduce((best, s) => (simplifiedCount(s) < simplifiedCount(best) ? s : best)));
 }
 
 function aniTitles(m) {
