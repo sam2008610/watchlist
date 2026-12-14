@@ -326,11 +326,11 @@ function resultRow(r) {
     },
   }, r.itemId ? '✓ 已加入' : '加入');
 
-  return h('li', {},
+  return h('li', { 'data-source-id': r.sourceId },
     r.poster ? h('img', { src: r.poster, alt: '', loading: 'lazy' }) : h('div', { class: 'thumb-empty' }),
     h('div', { class: 'r-text' },
-      h('div', { class: 'r-title' }, r.title),
-      r.subtitle && h('div', { class: 'r-sub' }, r.subtitle),
+      h('div', { class: r.titlePending ? 'r-title pending' : 'r-title' }, r.title),
+      h('div', { class: 'r-sub' }, r.subtitle ?? ''),
       h('div', { class: 'r-meta' }, [r.year, r.format ?? TYPE_LABEL[r.mediaType]].filter(Boolean).join(' · ')),
     ),
     addBtn,
@@ -346,8 +346,29 @@ async function runSearch() {
     const list = await api('GET', `/api/search?source=${state.source}&q=${encodeURIComponent(text)}`);
     if (seq !== searchSeq) return;
     results.replaceChildren(...(list.length ? list.map(resultRow) : [h('li', { class: 'loading' }, '找不到結果')]));
+    fillPendingTitles(list, seq);
   } catch (e) {
     if (seq === searchSeq) results.replaceChildren(h('li', { class: 'loading' }, e.message));
+  }
+}
+
+// Anime results come back instantly with a fallback title; Taiwan titles (looked up on TMDB,
+// then cached on the server) are swapped in as soon as they arrive.
+async function fillPendingTitles(list, seq) {
+  const ids = list.filter((r) => r.titlePending).map((r) => r.sourceId);
+  if (!ids.length) return;
+  const titles = await api('GET', `/api/anime-titles?ids=${ids.join(',')}`).catch(() => ({}));
+  if (seq !== searchSeq) return;
+  for (const id of ids) {
+    const row = results.querySelector(`li[data-source-id="${id}"]`);
+    if (!row) continue;
+    const t = titles[id];
+    const titleEl = row.querySelector('.r-title');
+    titleEl.classList.remove('pending');
+    if (t) {
+      titleEl.textContent = t.title;
+      row.querySelector('.r-sub').textContent = t.subtitle;
+    }
   }
 }
 
@@ -374,6 +395,8 @@ $('#source-switch').addEventListener('click', (e) => {
 });
 
 $('#open-search').addEventListener('click', () => {
+  // Open the server's connection to TMDB while the user is still typing.
+  if (state.config.tmdb) fetch('/api/warm', { method: 'POST' }).catch(() => {});
   syncSourceSwitch();
   dialog.showModal();
   q.focus();

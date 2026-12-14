@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "opencc-js": "^1.4.2"
+    "opencc-js": "^1.4.2",
+    "undici": "^8.14.1"
   }
 }

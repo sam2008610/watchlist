@@ -202,3 +202,5 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
   background: var(--fg); color: var(--bg); padding: 8px 16px; border-radius: 999px; font-size: 14px;
 }
 .toast.show { transform: translate(-50%, 0); opacity: 1; }
+.r-title.pending { opacity: 0.55; transition: opacity 0.2s; }
+.r-title { transition: opacity 0.2s; }

@@ -1,5 +1,5 @@
 import { serve, openDb, HttpError } from '../../lib/server.js';
-import { details, search, tmdbEnabled } from './sources.js';
+import { anilistTitles, details, search, setTitleCache, tmdbEnabled, warm } from './sources.js';
 
 const STATUSES = ['want', 'watching', 'done', 'dropped'];
 
@@ -28,6 +28,30 @@ db.exec(`
     UNIQUE (source, source_id)
   )
 `);
+
+// Cache of AniList native title → Taiwan title from TMDB. Misses are re-checked after a week
+// (TMDB may add a translation later); hits after 90 days.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS title_cache (
+    key TEXT PRIMARY KEY,
+    title TEXT,
+    checked_at INTEGER NOT NULL
+  )
+`);
+const DAY = 86_400_000;
+const cacheGet = db.prepare('SELECT title, checked_at FROM title_cache WHERE key = ?');
+const cacheSet = db.prepare('INSERT OR REPLACE INTO title_cache (key, title, checked_at) VALUES (?, ?, ?)');
+setTitleCache({
+  get(key) {
+    const row = cacheGet.get(key);
+    if (!row) return undefined;
+    const maxAge = row.title ? 90 * DAY : 7 * DAY;
+    return Date.now() - row.checked_at < maxAge ? row.title : undefined;
+  },
+  set(key, title) {
+    cacheSet.run(key, title, Date.now());
+  },
+});
 
 const toItem = (r) => r && {
   id: r.id,
@@ -76,6 +100,13 @@ serve({
   publicDir: new URL('./public', import.meta.url).pathname,
   routes: [
     ['GET', '/api/config', () => ({ tmdb: tmdbEnabled() })],
+
+    ['POST', '/api/warm', () => { warm(); }],
+
+    ['GET', '/api/anime-titles', ({ url }) => {
+      const ids = (url.searchParams.get('ids') ?? '').split(',').filter((x) => /^\d+$/.test(x)).slice(0, 50);
+      return anilistTitles(ids);
+    }],
 
     ['GET', '/api/search', async ({ url }) => {
       const q = url.searchParams.get('q')?.trim();

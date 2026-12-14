@@ -2,9 +2,19 @@
 // { source, sourceId, mediaType: 'movie'|'tv'|'anime', title, subtitle, year, poster,
 //   backdrop, overview, genres: [], score (0–10), facts: [{label, value}], url }
 import * as OpenCC from 'opencc-js';
+import { Agent, fetch } from 'undici';
 import { HttpError } from '../../lib/server.js';
 
 const TIMEOUT = 8000;
+
+// TMDB is ~300 ms away per round trip, and a fresh TLS connection costs ~3 of them. Keep idle
+// connections open for a minute instead of Node's default 4 s so searches reuse them.
+const agent = new Agent({ keepAliveTimeout: 60_000, keepAliveMaxTimeout: 120_000, connections: 16 });
+const get = (url, init = {}) => fetch(url, { dispatcher: agent, signal: AbortSignal.timeout(TIMEOUT), ...init });
+
+// Persistent cache for TMDB title lookups; server.js plugs in a SQLite-backed implementation.
+let titleCache = { get: () => undefined, set: () => {} };
+export const setTitleCache = (cache) => { titleCache = cache; };
 
 // ---------------------------------------------------------------- TMDB
 const TMDB = 'https://api.themoviedb.org/3';
@@ -22,11 +32,19 @@ async function tmdb(path, params = {}) {
   // v4 "API Read Access Token" is a JWT; the short v3 key goes in the query string.
   if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`;
   else url.searchParams.set('api_key', key);
-  const r = await fetch(url, { headers, signal: AbortSignal.timeout(TIMEOUT) });
+  const r = await get(url, { headers });
   if (r.status === 401) throw new HttpError(502, 'TMDB API key 無效');
   if (r.status === 404) throw new HttpError(404, '找不到這部作品');
   if (!r.ok) throw new HttpError(502, `TMDB 錯誤 ${r.status}`);
   return r.json();
+}
+
+// Open the TLS connection ahead of time (called when the search sheet opens).
+let lastWarm = 0;
+export function warm() {
+  if (!tmdbEnabled() || Date.now() - lastWarm < 30_000) return;
+  lastWarm = Date.now();
+  tmdb('/configuration').catch(() => {});
 }
 
 const isJapaneseAnimation = (genreIds, langOrCountries) =>
@@ -110,11 +128,10 @@ export async function tmdbDetails(sourceId) {
 const ANILIST = 'https://graphql.anilist.co';
 
 async function anilist(query, variables) {
-  const r = await fetch(ANILIST, {
+  const r = await get(ANILIST, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ query, variables }),
-    signal: AbortSignal.timeout(TIMEOUT),
   });
   if (r.status === 429) throw new HttpError(503, 'AniList 請求太頻繁，稍等一下再試');
   const data = await r.json().catch(() => ({}));
@@ -148,11 +165,119 @@ function chineseTitle(m) {
   return toTW(candidates.reduce((best, s) => (simplifiedCount(s) < simplifiedCount(best) ? s : best)));
 }
 
-function aniTitles(m) {
-  const zh = chineseTitle(m);
+// ---- Taiwan titles for AniList entries, via TMDB ----
+// TMDB has official Taiwan (zh-TW) names but folds all seasons into one show, while AniList has one
+// entry per season. So: match the TMDB show by Japanese title, then re-attach the season suffix
+// from AniList's native title ("薬屋のひとりごと 第2期" → "藥師少女的獨語 第二季").
+const jpToTW = OpenCC.Converter({ from: 'jp', to: 'tw' });
+const ZH_NUM = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+const zhNum = (n) => ZH_NUM[Number(n)] ?? String(n);
+// Each rule matches the start of the suffix; anything after it is kept (converted to Traditional).
+const SUFFIX_RULES = [
+  [/^第\s*(\d+)\s*期/, (n) => `第${zhNum(n)}季`],
+  [/^(?:season|シーズン)\s*(\d+)/i, (n) => `第${zhNum(n)}季`],
+  [/^(\d+)(?:st|nd|rd|th)\s+season/i, (n) => `第${zhNum(n)}季`],
+  [/^第\s*(\d+)\s*クール/, (n) => `第${zhNum(n)}部分`],
+  [/^(?:part|パート)\.?\s*(\d+)/i, (n) => `Part ${n}`],
+];
+function translateSuffix(suffix) {
+  const s = suffix.trim().replace(/^[\s:：\-－~～]+/, '');
+  if (!s) return '';
+  for (const [re, fn] of SUFFIX_RULES) {
+    const m = s.match(re);
+    if (m) return [fn(m[1]), jpToTW(s.slice(m[0].length).trim())].filter(Boolean).join(' ');
+  }
+  return jpToTW(s); // e.g. "懐玉・玉折／渋谷事変" → "懷玉・玉折／澀谷事變"
+}
+
+const norm = (s) => s.normalize('NFKC').replace(/[\s【】\[\]「」『』()（）・･:：!?！？～~\-－.,、。]/g, '').toLowerCase();
+
+// If `full` starts with `base` (ignoring punctuation/width), return the rest of `full`; else null.
+function suffixAfter(full, base) {
+  const target = norm(base);
+  if (!target) return null;
+  if (norm(full) === target) return '';
+  let acc = '';
+  const chars = [...full];
+  for (let i = 0; i < chars.length; i++) {
+    acc += norm(chars[i]);
+    if (acc === target) {
+      let j = i + 1;
+      while (j < chars.length && norm(chars[j]) === '') j++;
+      return chars.slice(j).join('');
+    }
+    if (!target.startsWith(acc)) return null;
+  }
+  return null;
+}
+
+const titleKey = (m) => m.title.native?.trim() && `${m.format === 'MOVIE' ? 'movie' : 'tv'}:${m.title.native.trim()}`;
+
+// undefined = not looked up yet; null = looked up, TMDB has no Taiwan title.
+const cachedTwTitle = (m) => (tmdbEnabled() && titleKey(m) ? titleCache.get(titleKey(m)) : null);
+
+const inflight = new Map();
+function tmdbAnimeTitle(m) {
+  const key = titleKey(m);
+  if (!tmdbEnabled() || !key) return Promise.resolve(null);
+  const cached = titleCache.get(key);
+  if (cached !== undefined) return Promise.resolve(cached);
+  if (!inflight.has(key)) {
+    inflight.set(key, lookupTwTitle(m).then(
+      (title) => { titleCache.set(key, title); return title; },
+      () => null, // network error: don't cache, try again next time
+    ).finally(() => inflight.delete(key)));
+  }
+  return inflight.get(key);
+}
+
+async function lookupTwTitle(m) {
+  const native = m.title.native.trim();
+  const kind = m.format === 'MOVIE' ? 'movie' : 'tv';
+  // Full native title first, then progressively stripped variants ("… 第2期 Final Season" → "…").
+  const queries = [...new Set([
+    native,
+    native.replace(/\s*第\s*\d+\s*(期|クール).*$/, '').trim(),
+    native.split(/\s+/)[0],
+  ])].filter(Boolean);
+  let result = null;
+  for (const query of queries) {
+    const data = await tmdb(`/search/${kind}`, { query, language: 'zh-TW', include_adult: 'false' });
+    for (const r of data?.results?.slice(0, 5) ?? []) {
+      const original = r.original_title ?? r.original_name;
+      const zh = r.title ?? r.name;
+      if (r.original_language !== 'ja' || !(r.genre_ids ?? []).includes(ANIMATION_GENRE)) continue;
+      if (!zh || zh === original) continue; // no zh-TW translation on TMDB
+      const suffix = suffixAfter(native, original);
+      if (suffix === null) continue;
+      const extra = translateSuffix(suffix);
+      result = extra ? `${zh} ${extra}` : zh;
+      break;
+    }
+    if (result) break;
+  }
+  return result;
+}
+
+function titlesFor(m, twTitle) {
+  const zh = twTitle ?? chineseTitle(m);
   const title = zh ?? m.title.english ?? m.title.romaji;
   const subtitle = [...new Set([m.title.native, zh ? m.title.romaji : null])].filter((s) => s && s !== title).join(' · ');
   return { title, subtitle };
+}
+
+const aniTitles = async (m) => titlesFor(m, await tmdbAnimeTitle(m));
+
+// Search results whose Taiwan title isn't cached yet are returned right away with a fallback title;
+// the client then asks for the real titles here. Keeps the last searched media in memory for that.
+const recentMedia = new Map();
+export async function anilistTitles(ids) {
+  const out = {};
+  await Promise.all(ids.map(async (id) => {
+    const m = recentMedia.get(id);
+    if (m) out[id] = titlesFor(m, await tmdbAnimeTitle(m));
+  }));
+  return out;
 }
 
 const GENRES_ZH = {
@@ -180,15 +305,24 @@ export async function anilistSearch(q) {
     } } }`,
     { s: q },
   );
-  return data.Page.media.map((m) => ({
-    source: 'anilist',
-    sourceId: String(m.id),
-    mediaType: 'anime',
-    ...aniTitles(m),
-    year: m.startDate?.year ?? null,
-    poster: m.coverImage?.large ?? null,
-    format: FORMAT_ZH[m.format] ?? m.format,
-  }));
+  return data.Page.media.map((m) => {
+    const id = String(m.id);
+    recentMedia.delete(id);
+    recentMedia.set(id, m);
+    if (recentMedia.size > 500) recentMedia.delete(recentMedia.keys().next().value);
+    const tw = cachedTwTitle(m);
+    if (tw === undefined) tmdbAnimeTitle(m); // start the lookup now; client fetches it via anilistTitles
+    return {
+      source: 'anilist',
+      sourceId: id,
+      mediaType: 'anime',
+      ...titlesFor(m, tw),
+      titlePending: tw === undefined,
+      year: m.startDate?.year ?? null,
+      poster: m.coverImage?.large ?? null,
+      format: FORMAT_ZH[m.format] ?? m.format,
+    };
+  });
 }
 
 const stripHtml = (s) =>
@@ -220,7 +354,7 @@ export async function anilistDetails(sourceId) {
     source: 'anilist',
     sourceId,
     mediaType: 'anime',
-    ...aniTitles(m),
+    ...(await aniTitles(m)),
     year: m.startDate?.year ?? null,
     poster: m.coverImage?.extraLarge ?? m.coverImage?.large ?? null,
     backdrop: m.bannerImage ?? null,
