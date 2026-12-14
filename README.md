@@ -5,9 +5,7 @@
 A self-hosted watchlist for movies, TV and anime, with Taiwan Mandarin (zh-TW) titles. Built on [TMDB](https://www.themoviedb.org/) and [AniList](https://anilist.co/).
 
 <p align="center">
-  <img src="docs/demo.gif" width="300" alt="點封面展開詳細資料，背景換成該作品">
-  &nbsp;&nbsp;
-  <img src="docs/desktop.jpg" width="520" alt="桌面版">
+  <img src="docs/demo.gif" width="320" alt="點封面展開詳細資料，背景換成該作品">
 </p>
 
 ## 功能
@@ -36,6 +34,10 @@ A self-hosted watchlist for movies, TV and anime, with Taiwan Mandarin (zh-TW) t
     <td align="center"><img src="docs/share-output.jpg" width="240"><br><sub>產生的分享圖</sub></td>
   </tr>
 </table>
+
+桌面版：
+
+<img src="docs/desktop.jpg" width="100%" alt="桌面版">
 
 ## 執行
 
