@@ -351,8 +351,18 @@ async function runSearch() {
   }
 }
 
-q.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 350); });
-q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(searchTimer); runSearch(); q.blur(); } });
+// IME (注音/拼音/日文): don't search mid-composition, and never treat the Enter that picks a
+// candidate as "submit" — blurring during composition commits the text twice.
+const scheduleSearch = () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 350); };
+q.addEventListener('input', (e) => { if (!e.isComposing) scheduleSearch(); });
+q.addEventListener('compositionend', scheduleSearch);
+q.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+  e.preventDefault();
+  clearTimeout(searchTimer);
+  runSearch();
+  q.blur();
+});
 
 $('#source-switch').addEventListener('click', (e) => {
   const b = e.target.closest('button');
