@@ -46,7 +46,8 @@ const state = {
   type: ['all', 'movie', 'tv', 'anime'].includes(saved.type) ? saved.type : 'all',
   status: ['want', 'watching', 'done', 'rec', 'dropped'].includes(saved.status) ? saved.status : 'want',
   source: saved.source ?? 'tmdb',
-  config: { tmdb: false },
+  config: { tmdb: false, obsidian: null },
+  notes: {}, // itemId → { rating } for items with an Obsidian review note
   openId: null,
   selecting: false, // share mode: tapping a card picks it instead of opening it
   picked: [], // ids in pick order (= order in the image)
@@ -121,6 +122,8 @@ function card(it) {
       it.poster ? h('img', { src: it.poster, alt: '', loading: 'lazy' }) : h('div', { class: 'no-poster' }, it.title),
       state.type === 'all' && h('span', { class: `badge ${it.mediaType}` }, TYPE_LABEL[it.mediaType]),
       it.myRating && h('span', { class: 'my-rating' }, '★'.repeat(it.myRating)),
+      state.notes[it.id] && h('span', { class: 'note-mark', title: '有心得筆記' },
+        state.notes[it.id].rating != null ? `心得 ${state.notes[it.id].rating}` : '心得'),
     ),
     h('div', { class: 'card-title' }, it.title),
     h('div', { class: 'card-meta' }, it.year ?? ''),
@@ -228,6 +231,46 @@ function replaceItem(updated) {
   updateCounts();
 }
 
+// Review note in the Obsidian vault: preview it, or create one from the template.
+function obsidianNote(it) {
+  const box = h('div', { class: 'obsidian' }, h('div', { class: 'obsidian-head' }, '心得', h('span', { class: 'muted' }, '載入中…')));
+
+  const show = (n) => {
+    if (!n) {
+      box.replaceChildren(
+        h('div', { class: 'obsidian-head' }, '心得'),
+        h('button', {
+          class: 'obsidian-btn',
+          onclick: async (e) => {
+            e.target.disabled = true;
+            const r = await api('POST', `/api/items/${it.id}/note`).catch((err) => toast(err.message));
+            e.target.disabled = false;
+            if (!r?.note) return;
+            state.notes[it.id] = { rating: r.note.rating };
+            replaceItem(state.items.find((x) => x.id === it.id));
+            show(r.note);
+            location.href = r.note.uri; // jump straight into Obsidian to write
+          },
+        }, '在 Obsidian 寫心得'),
+      );
+      return;
+    }
+    const excerpt = h('p', { class: 'obsidian-excerpt clamp', onclick: () => excerpt.classList.toggle('clamp') }, n.excerpt || '（還沒有內容）');
+    box.replaceChildren(
+      h('div', { class: 'obsidian-head' },
+        '心得',
+        n.rating != null && h('span', { class: 'obsidian-rating' }, `${n.rating}/10`),
+        h('a', { class: 'obsidian-open', href: n.uri }, '在 Obsidian 打開 ↗'),
+      ),
+      n.tags.length > 0 && h('div', { class: 'genres' }, n.tags.map((t) => h('span', {}, `#${t}`))),
+      excerpt,
+    );
+  };
+
+  api('GET', `/api/items/${it.id}/note`).then((r) => show(r.note), () => box.remove());
+  return box;
+}
+
 function detail(it) {
   const statusSeg = h('div', { class: 'seg status-pick' },
     Object.entries(STATUS_LABEL).map(([key, label]) =>
@@ -298,6 +341,7 @@ function detail(it) {
     stars,
     it.facts.length > 0 && h('dl', { class: 'facts' }, it.facts.map((f) => [h('dt', {}, f.label), h('dd', {}, f.value)])),
     overview,
+    state.config.obsidian && obsidianNote(it),
     h('div', { class: 'note' }, note, noteStatus),
     h('div', { class: 'actions' },
       it.url && h('a', { href: it.url, target: '_blank', rel: 'noopener' }, `${SOURCE_LABEL[it.source]} ↗`),
@@ -580,10 +624,16 @@ const [config, items] = await Promise.all([api('GET', '/api/config'), api('GET',
 state.config = config;
 state.items = items;
 render();
+const loadNotes = async () => {
+  if (!state.config.obsidian) return;
+  state.notes = await api('GET', '/api/notes').catch(() => state.notes);
+};
+loadNotes().then(() => { if (!state.openId) render(); else updateCounts(); });
 
 // Pick up changes made on another device when coming back to the app.
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || state.openId || dialog.open) return;
   state.items = await api('GET', '/api/items').catch(() => state.items);
+  await loadNotes();
   render();
 });

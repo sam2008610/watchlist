@@ -63,6 +63,18 @@ npm start               # http://127.0.0.1:3000
 | `HOST` | `127.0.0.1` | 只聽本機。要讓其他裝置連進來，建議用 Tailscale Serve 或反向代理，不要直接改成 `0.0.0.0` |
 | `DATA_DIR` | `./data` | SQLite 資料庫的位置 |
 | `TMDB_API_KEY` | | v3 API key 或 v4 Read Access Token。沒有填的話，只能搜尋動畫 |
+| `OBSIDIAN_VAULT` | | 選填。Obsidian vault 資料夾的路徑，用來串接心得筆記（見下方） |
+| `OBSIDIAN_FOLDER` | vault 根目錄 | 選填。從 app 建立的心得要放在哪個子資料夾 |
+
+### 串接 Obsidian 心得筆記
+
+設定 `OBSIDIAN_VAULT` 之後，展開作品時會顯示對應的心得筆記，包括評分（例如 `個人評分：9/10`）、標籤和摘要，點一下就會用 Obsidian 打開。還沒寫心得的作品，可以一鍵從範本建立一篇。
+
+對應規則：
+1. frontmatter 寫了 `watchlist: tmdb:tv:105248` 的筆記，直接對應到那部作品。從 app 建立的筆記會自動加上這一行。
+2. 其他筆記用檔名比對：檔名包含作品的中文或原文片名就算對到，忽略空白和標點符號。
+
+vault 可以放在 iCloud 雲碟，或用 Obsidian Sync 同步，手機上寫的心得也會出現在這裡。
 
 **沒有登入機制**：這個 app 是設計給自己一個人在私人網路裡用的，例如透過 [Tailscale](https://tailscale.com/) 連回家裡的電腦。請不要直接開放到公網。
 
@@ -71,6 +83,7 @@ npm start               # http://127.0.0.1:3000
 ```
 server.js        API 路由與 SQLite schema
 sources.js       TMDB / AniList 查詢，統一資料格式，處理台灣譯名的對應
+notes.js         Obsidian 心得筆記的對應、預覽與建立
 lib/server.js    零依賴的小型 HTTP 框架
 public/          前端（純 HTML / CSS / JS，不需要建置）
 ```

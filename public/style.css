@@ -7,6 +7,8 @@
   --fg: #eceef2;
   --muted: #8d94a3;
   --accent: #6d8bff;
+  --obsidian: #8b6cf0;
+  --obsidian-fg: #b9a6ff;
   --star: #f5c451;
   --danger: #f2667a;
   --movie: #e08a3c;
@@ -20,7 +22,7 @@
   :root {
     color-scheme: light;
     --bg: #f5f6f8; --surface: #ffffff; --surface-2: #eef0f4; --border: #dfe2e8;
-    --fg: #15171c; --muted: #6b7280; --accent: #3b5bdb;
+    --fg: #15171c; --muted: #6b7280; --accent: #3b5bdb; --obsidian-fg: #6741d9;
   }
 }
 
@@ -137,6 +139,10 @@ main { padding: 4px 16px 40px; max-width: 1100px; margin: 0 auto; }
   font-size: 11px; color: var(--star); letter-spacing: 1px;
   background: linear-gradient(transparent, rgb(0 0 0 / 0.75));
 }
+.note-mark {
+  position: absolute; top: 6px; right: 6px; font-size: 11px; font-weight: 600; color: #fff;
+  padding: 1px 6px; border-radius: 5px; background: color-mix(in srgb, var(--obsidian) 85%, black);
+}
 .card-title {
   margin-top: 6px; font-size: 13px; font-weight: 600; line-height: 1.35;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
@@ -199,6 +205,25 @@ main { padding: 4px 16px 40px; max-width: 1100px; margin: 0 auto; }
 .overview { margin: 0; font-size: 14px; line-height: 1.65; white-space: pre-line; cursor: pointer; }
 .overview.clamp { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 
+.obsidian {
+  display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 12px;
+  background: color-mix(in srgb, var(--obsidian) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--obsidian) 35%, transparent);
+}
+.obsidian-head { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; }
+.obsidian-head .muted { font-weight: 400; color: var(--muted); font-size: 13px; }
+.obsidian-rating {
+  font-size: 12px; padding: 1px 8px; border-radius: 999px; color: #fff;
+  background: color-mix(in srgb, var(--obsidian) 80%, black);
+}
+.obsidian-open { margin-left: auto; font-size: 13px; font-weight: 500; color: var(--obsidian-fg); }
+.obsidian-excerpt { margin: 0; font-size: 13px; line-height: 1.65; cursor: pointer; }
+.obsidian-excerpt.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.obsidian-btn {
+  align-self: flex-start; font-size: 14px; padding: 6px 14px; border-radius: 999px; color: #fff;
+  background: color-mix(in srgb, var(--obsidian) 85%, black);
+}
+.obsidian-btn:disabled { opacity: 0.5; }
 .note { position: relative; }
 .note textarea {
   width: 100%; resize: vertical; font: inherit; font-size: 16px; color: var(--fg);

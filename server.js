@@ -1,5 +1,6 @@
 import { serve, openDb, HttpError } from './lib/server.js';
 import { anilistTitles, details, search, setTitleCache, tmdbEnabled, warm } from './sources.js';
+import { createNote, noteFor, noteIndex, notesEnabled, vaultName } from './notes.js';
 
 const STATUSES = ['want', 'watching', 'done', 'rec', 'dropped']; // rec = 不能只有我看到
 
@@ -104,7 +105,23 @@ serve({
   name: 'watchlist',
   publicDir: new URL('./public', import.meta.url).pathname,
   routes: [
-    ['GET', '/api/config', () => ({ tmdb: tmdbEnabled() })],
+    ['GET', '/api/config', () => ({ tmdb: tmdbEnabled(), obsidian: notesEnabled() ? vaultName() : null })],
+
+    // Obsidian review notes (see notes.js). Disabled unless OBSIDIAN_VAULT is set.
+    ['GET', '/api/notes', async () => {
+      if (!notesEnabled()) return {};
+      return noteIndex(db.prepare('SELECT * FROM items').all().map(toItem));
+    }],
+
+    ['GET', '/api/items/:id/note', async ({ params }) => {
+      if (!notesEnabled()) throw new HttpError(404, 'obsidian not configured');
+      return { note: await noteFor(getItem(params.id)) };
+    }],
+
+    ['POST', '/api/items/:id/note', async ({ params }) => {
+      if (!notesEnabled()) throw new HttpError(404, 'obsidian not configured');
+      return { note: await createNote(getItem(params.id)) };
+    }],
 
     ['POST', '/api/warm', () => { warm(); }],
 
