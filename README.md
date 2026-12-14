@@ -1,3 +1,5 @@
+<img src="public/icon.svg" width="96" align="left" alt="">
+
 # 待看清單 Watchlist
 
 自架的電影、影集、動畫待看清單，片名和簡介以台灣用語（zh-TW）為主。
