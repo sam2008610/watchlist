@@ -244,19 +244,8 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .r-title.pending { opacity: 0.55; transition: opacity 0.2s; }
 .r-title { transition: opacity 0.2s; }
 
-/* ---------- 不能只有我看到 ---------- */
-.chips .rec-chip span { font-size: 12px; opacity: 0.7; }
-.chips .rec-chip.active { background: linear-gradient(135deg, #ff7a45, #f5487f); border-color: transparent; color: #fff; }
-.rec-flame {
-  position: absolute; top: 5px; right: 5px; font-size: 13px; line-height: 1;
-  padding: 3px 4px; border-radius: 6px; background: rgb(0 0 0 / 0.5);
-}
-.detail-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.rec-toggle {
-  font-size: 13px; padding: 6px 12px; border-radius: 999px;
-  border: 1px solid var(--glass-border); color: var(--muted);
-  transition: background 0.2s, color 0.2s, transform 0.1s;
-}
-.rec-toggle:active { transform: scale(0.95); }
-.rec-toggle.on { background: linear-gradient(135deg, #ff7a45, #f5487f); color: #fff; border-color: transparent; font-weight: 600; }
-.seg[hidden] { display: none; }
+/* ---------- 不能只有我看到 (status) ---------- */
+/* Five statuses on a phone: the long label gets the room it needs, the short ones share the rest. */
+.seg button { flex: 1 1 auto; padding: 6px 6px; font-size: 13px; }
+.seg button.rec { flex: 1.6 1 auto; }
+.seg button.rec.active { background: linear-gradient(135deg, #ff7a45, #f5487f); color: #fff; }

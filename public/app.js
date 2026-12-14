@@ -34,15 +34,15 @@ function toast(msg) {
 }
 
 const TYPE_LABEL = { movie: '電影', tv: '影集', anime: '動畫' };
-const STATUS_LABEL = { want: '想看', watching: '在看', done: '看完', dropped: '棄坑' };
+const STATUS_LABEL = { want: '想看', watching: '在看', done: '看完', rec: '不能只有我看到', dropped: '棄坑' };
 const SOURCE_LABEL = { tmdb: 'TMDB', anilist: 'AniList' };
 
 // ---------- state ----------
 const saved = JSON.parse(localStorage.getItem('watchlist:ui') ?? '{}');
 const state = {
   items: [],
-  type: saved.type ?? 'all',
-  status: saved.status ?? 'want',
+  type: ['all', 'movie', 'tv', 'anime'].includes(saved.type) ? saved.type : 'all',
+  status: ['want', 'watching', 'done', 'rec', 'dropped'].includes(saved.status) ? saved.status : 'want',
   source: saved.source ?? 'tmdb',
   config: { tmdb: false },
   openId: null,
@@ -89,11 +89,7 @@ const panel = h('div', { class: 'panel' });
 let panelRowEnd = null; // card element the panel currently sits after
 
 // ---------- grid ----------
-// "rec" = the 不能只有我看到 collection: every flagged title, whatever its status.
-const isVisible = (it) =>
-  state.type === 'rec'
-    ? it.recommended
-    : (state.type === 'all' || it.mediaType === state.type) && it.status === state.status;
+const isVisible = (it) => (state.type === 'all' || it.mediaType === state.type) && it.status === state.status;
 
 function visibleItems() {
   return state.items.filter(isVisible);
@@ -105,8 +101,6 @@ function updateCounts() {
     btn.querySelector('span').textContent = n || '';
   }
   for (const btn of $('#type-filter').children) btn.classList.toggle('active', btn.dataset.type === state.type);
-  $('#type-filter .rec-chip span').textContent = state.items.filter((it) => it.recommended).length || '';
-  $('#status-filter').hidden = state.type === 'rec';
   for (const btn of $('#status-filter').children) btn.classList.toggle('active', btn.dataset.status === state.status);
 }
 
@@ -114,8 +108,7 @@ function card(it) {
   return h('button', { class: 'card', 'data-id': it.id, onclick: () => toggle(it.id) },
     h('div', { class: 'poster' },
       it.poster ? h('img', { src: it.poster, alt: '', loading: 'lazy' }) : h('div', { class: 'no-poster' }, it.title),
-      (state.type === 'all' || state.type === 'rec') && h('span', { class: `badge ${it.mediaType}` }, TYPE_LABEL[it.mediaType]),
-      it.recommended && state.type !== 'rec' && h('span', { class: 'rec-flame', title: '不能只有我看到' }, '🔥'),
+      state.type === 'all' && h('span', { class: `badge ${it.mediaType}` }, TYPE_LABEL[it.mediaType]),
       it.myRating && h('span', { class: 'my-rating' }, '★'.repeat(it.myRating)),
     ),
     h('div', { class: 'card-title' }, it.title),
@@ -137,9 +130,7 @@ function render() {
   if (!items.length) {
     empty.textContent = !state.items.length
       ? '清單是空的，按右上角 ＋ 開始新增'
-      : state.type === 'rec'
-        ? '還沒有「不能只有我看到」的作品。打開一部作品，按 🔥 標記它'
-        : `「${STATUS_LABEL[state.status]}」裡還沒有${state.type === 'all' ? '東西' : TYPE_LABEL[state.type]}`;
+      : `「${STATUS_LABEL[state.status]}」裡還沒有${state.type === 'all' ? '東西' : TYPE_LABEL[state.type]}`;
   }
   if (state.openId) placePanel(false);
 }
@@ -183,9 +174,9 @@ function placePanel(animate) {
     // An open panel in an earlier row just collapsed: cancel the jump so the tapped card stays put.
     const shift = cardEl.getBoundingClientRect().top - anchorTop;
     if (Math.abs(shift) > 1) window.scrollBy(0, shift);
-    // Only nudge when the panel would start near the bottom edge (tapped the last visible row).
+    // Only nudge when the panel would be entirely off-screen (tapped a card at the very bottom edge).
     const panelTop = panel.getBoundingClientRect().top;
-    if (panelTop > innerHeight * 0.8) window.scrollBy({ top: panelTop - innerHeight * 0.55, behavior: 'smooth' });
+    if (panelTop > innerHeight - 40) window.scrollBy({ top: panelTop - innerHeight * 0.6, behavior: 'smooth' });
   }
 }
 
@@ -230,14 +221,14 @@ function detail(it) {
   const statusSeg = h('div', { class: 'seg status-pick' },
     Object.entries(STATUS_LABEL).map(([key, label]) =>
       h('button', {
-        class: it.status === key ? 'active' : '',
+        class: [it.status === key && 'active', key === 'rec' && 'rec'].filter(Boolean).join(' '),
         onclick: async () => {
           if (it.status === key) return;
           const updated = await api('PATCH', `/api/items/${it.id}`, { status: key }).catch((e) => toast(e.message));
           if (!updated) return;
           replaceItem(updated);
           panel.querySelector('.panel-inner').replaceChildren(detail(updated));
-          if (state.type !== 'rec' && key !== state.status) toast(`已移到「${label}」`);
+          if (key !== state.status) toast(`已移到「${label}」`);
         },
       }, label)),
   );
@@ -256,17 +247,6 @@ function detail(it) {
       },
     }, '★')),
   );
-
-  const recToggle = h('button', {
-    class: it.recommended ? 'rec-toggle on' : 'rec-toggle',
-    onclick: async () => {
-      const updated = await api('PATCH', `/api/items/${it.id}`, { recommended: !it.recommended }).catch((e) => toast(e.message));
-      if (!updated) return;
-      replaceItem(updated);
-      panel.querySelector('.panel-inner').replaceChildren(detail(updated));
-      toast(updated.recommended ? '已加入「不能只有我看到」🔥' : '已從「不能只有我看到」移除');
-    },
-  }, '🔥 不能只有我看到');
 
   let noteTimer;
   const noteStatus = h('span', { class: 'note-status' });
@@ -304,7 +284,7 @@ function detail(it) {
       ),
     ),
     statusSeg,
-    h('div', { class: 'detail-row' }, stars, recToggle),
+    stars,
     it.facts.length > 0 && h('dl', { class: 'facts' }, it.facts.map((f) => [h('dt', {}, f.label), h('dd', {}, f.value)])),
     overview,
     h('div', { class: 'note' }, note, noteStatus),
