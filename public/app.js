@@ -51,6 +51,32 @@ const persist = () =>
   localStorage.setItem('watchlist:ui', JSON.stringify({ type: state.type, status: state.status, source: state.source }));
 
 const grid = $('#grid');
+
+// ---------- ambient background ----------
+// Two stacked layers crossfade; the new image is preloaded so it never pops in half-loaded.
+const ambientLayers = [...document.querySelectorAll('#ambient .layer')];
+let ambientUrl = null;
+let ambientFront = 0;
+function setAmbient(url) {
+  if (url === ambientUrl) return;
+  ambientUrl = url;
+  if (!url) {
+    ambientLayers.forEach((l) => l.classList.remove('show'));
+    return;
+  }
+  const img = new Image();
+  img.onload = () => {
+    if (ambientUrl !== url) return; // user already moved on
+    const next = ambientLayers[1 - ambientFront];
+    const prev = ambientLayers[ambientFront];
+    next.style.backgroundImage = `url("${encodeURI(url)}")`;
+    void next.offsetWidth;
+    next.classList.add('show');
+    prev.classList.remove('show');
+    ambientFront = 1 - ambientFront;
+  };
+  img.src = url;
+}
 const panel = h('div', { class: 'panel' });
 let panelRowEnd = null; // card element the panel currently sits after
 
@@ -84,6 +110,7 @@ function render() {
   updateCounts();
   const items = visibleItems();
   if (!items.some((it) => it.id === state.openId)) state.openId = null;
+  if (!state.openId) setAmbient(null);
   panel.remove();
   panelRowEnd = null;
   grid.replaceChildren(...items.map(card));
@@ -120,6 +147,8 @@ function placePanel(animate) {
   end.after(panel);
   panelRowEnd = end;
 
+  setAmbient(item.backdrop ?? item.poster);
+
   const caretX = cardEl.offsetLeft + cardEl.offsetWidth / 2 - panel.offsetLeft;
   panel.style.setProperty('--caret-x', `${caretX}px`);
 
@@ -143,6 +172,7 @@ function closePanel() {
   state.openId = null;
   grid.querySelectorAll('.card.selected').forEach((c) => c.classList.remove('selected'));
   panel.classList.remove('open');
+  setAmbient(null);
   setTimeout(() => { if (state.openId === null) render(); }, 260);
 }
 
