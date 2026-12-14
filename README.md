@@ -1,4 +1,4 @@
-<img src="public/icon.svg" width="96" align="left" alt="">
+<img src="public/icon-192.png" width="96" align="left" alt="">
 
 # 待看清單 Watchlist
 
