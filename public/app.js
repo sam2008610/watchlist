@@ -1,0 +1,385 @@
+// ---------- helpers ----------
+const $ = (sel, root = document) => root.querySelector(sel);
+
+/** h('div', { class: 'x', onclick }, child, 'text', ...) — text is always set safely. */
+function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'style') Object.assign(el.style, v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat(Infinity)) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
+  return el;
+}
+
+async function api(method, path, body) {
+  const r = await fetch(path, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error ?? `HTTP ${r.status}`);
+  return data;
+}
+
+function toast(msg) {
+  const t = h('div', { class: 'toast' }, msg);
+  document.body.append(t);
+  setTimeout(() => t.classList.add('show'));
+  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 2200);
+}
+
+const TYPE_LABEL = { movie: '電影', tv: '影集', anime: '動畫' };
+const STATUS_LABEL = { want: '想看', watching: '在看', done: '看完', dropped: '棄坑' };
+const SOURCE_LABEL = { tmdb: 'TMDB', anilist: 'AniList' };
+
+// ---------- state ----------
+const saved = JSON.parse(localStorage.getItem('watchlist:ui') ?? '{}');
+const state = {
+  items: [],
+  type: saved.type ?? 'all',
+  status: saved.status ?? 'want',
+  source: saved.source ?? 'tmdb',
+  config: { tmdb: false },
+  openId: null,
+};
+const persist = () =>
+  localStorage.setItem('watchlist:ui', JSON.stringify({ type: state.type, status: state.status, source: state.source }));
+
+const grid = $('#grid');
+const panel = h('div', { class: 'panel' });
+let panelRowEnd = null; // card element the panel currently sits after
+
+// ---------- grid ----------
+function visibleItems() {
+  return state.items.filter((it) => (state.type === 'all' || it.mediaType === state.type) && it.status === state.status);
+}
+
+function updateCounts() {
+  for (const btn of $('#status-filter').children) {
+    const n = state.items.filter((it) => (state.type === 'all' || it.mediaType === state.type) && it.status === btn.dataset.status).length;
+    btn.querySelector('span').textContent = n || '';
+  }
+  for (const btn of $('#type-filter').children) btn.classList.toggle('active', btn.dataset.type === state.type);
+  for (const btn of $('#status-filter').children) btn.classList.toggle('active', btn.dataset.status === state.status);
+}
+
+function card(it) {
+  return h('button', { class: 'card', 'data-id': it.id, onclick: () => toggle(it.id) },
+    h('div', { class: 'poster' },
+      it.poster ? h('img', { src: it.poster, alt: '', loading: 'lazy' }) : h('div', { class: 'no-poster' }, it.title),
+      state.type === 'all' && h('span', { class: `badge ${it.mediaType}` }, TYPE_LABEL[it.mediaType]),
+      it.myRating && h('span', { class: 'my-rating' }, '★'.repeat(it.myRating)),
+    ),
+    h('div', { class: 'card-title' }, it.title),
+    h('div', { class: 'card-meta' }, it.year ?? ''),
+  );
+}
+
+function render() {
+  updateCounts();
+  const items = visibleItems();
+  if (!items.some((it) => it.id === state.openId)) state.openId = null;
+  panel.remove();
+  panelRowEnd = null;
+  grid.replaceChildren(...items.map(card));
+
+  const empty = $('#empty');
+  empty.hidden = items.length > 0;
+  if (!items.length) {
+    empty.textContent = state.items.length
+      ? `「${STATUS_LABEL[state.status]}」裡還沒有${state.type === 'all' ? '東西' : TYPE_LABEL[state.type]}`
+      : '清單是空的，按右上角 ＋ 開始新增';
+  }
+  if (state.openId) placePanel(false);
+}
+
+// ---------- expanding detail panel ----------
+function rowEndFor(cardEl) {
+  const cards = [...grid.querySelectorAll('.card')];
+  let last = cardEl;
+  for (let i = cards.indexOf(cardEl) + 1; i < cards.length && cards[i].offsetTop === cardEl.offsetTop; i++) last = cards[i];
+  return last;
+}
+
+function placePanel(animate) {
+  const cardEl = grid.querySelector(`.card[data-id="${state.openId}"]`);
+  if (!cardEl) return;
+  const item = state.items.find((it) => it.id === state.openId);
+  grid.querySelectorAll('.card.selected').forEach((c) => c.classList.remove('selected'));
+  cardEl.classList.add('selected');
+
+  panel.remove(); // measure rows without the panel in the way
+  const end = rowEndFor(cardEl);
+  const sameRow = end === panelRowEnd;
+  panel.replaceChildren(h('div', { class: 'caret' }), h('div', { class: 'panel-inner' }, detail(item)));
+  end.after(panel);
+  panelRowEnd = end;
+
+  const caretX = cardEl.offsetLeft + cardEl.offsetWidth / 2 - panel.offsetLeft;
+  panel.style.setProperty('--caret-x', `${caretX}px`);
+
+  if (animate && !sameRow) {
+    panel.classList.remove('open');
+    void panel.offsetHeight; // reflow so the transition runs
+  }
+  panel.classList.add('open');
+  if (animate) setTimeout(() => panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 280);
+}
+
+function toggle(id) {
+  if (state.openId === id) return closePanel();
+  const wasOpen = state.openId !== null;
+  state.openId = id;
+  if (!wasOpen) panelRowEnd = null;
+  placePanel(true);
+}
+
+function closePanel() {
+  state.openId = null;
+  grid.querySelectorAll('.card.selected').forEach((c) => c.classList.remove('selected'));
+  panel.classList.remove('open');
+  setTimeout(() => { if (state.openId === null) render(); }, 260);
+}
+
+let resizeTimer;
+addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { if (state.openId) { panelRowEnd = null; placePanel(false); } }, 120);
+});
+
+function replaceItem(updated) {
+  const i = state.items.findIndex((it) => it.id === updated.id);
+  if (i >= 0) state.items[i] = updated;
+  // Refresh the card in place; the grid is re-filtered when the panel closes.
+  const old = grid.querySelector(`.card[data-id="${updated.id}"]`);
+  if (old) {
+    const fresh = card(updated);
+    fresh.classList.toggle('selected', old.classList.contains('selected'));
+    fresh.classList.toggle('moved', updated.status !== state.status);
+    if (panelRowEnd === old) panelRowEnd = fresh;
+    old.replaceWith(fresh);
+  }
+  updateCounts();
+}
+
+function detail(it) {
+  const statusSeg = h('div', { class: 'seg status-pick' },
+    Object.entries(STATUS_LABEL).map(([key, label]) =>
+      h('button', {
+        class: it.status === key ? 'active' : '',
+        onclick: async () => {
+          if (it.status === key) return;
+          const updated = await api('PATCH', `/api/items/${it.id}`, { status: key }).catch((e) => toast(e.message));
+          if (!updated) return;
+          replaceItem(updated);
+          panel.querySelector('.panel-inner').replaceChildren(detail(updated));
+          if (key !== state.status) toast(`已移到「${label}」`);
+        },
+      }, label)),
+  );
+
+  const stars = h('div', { class: 'stars' },
+    h('span', { class: 'label' }, '我的評分'),
+    [1, 2, 3, 4, 5].map((n) => h('button', {
+      class: n <= (it.myRating ?? 0) ? 'on' : '',
+      'aria-label': `${n} 星`,
+      onclick: async () => {
+        const myRating = it.myRating === n ? null : n;
+        const updated = await api('PATCH', `/api/items/${it.id}`, { myRating }).catch((e) => toast(e.message));
+        if (!updated) return;
+        replaceItem(updated);
+        panel.querySelector('.panel-inner').replaceChildren(detail(updated));
+      },
+    }, '★')),
+  );
+
+  let noteTimer;
+  const noteStatus = h('span', { class: 'note-status' });
+  const note = h('textarea', {
+    placeholder: '筆記：誰推薦的、在哪個平台看、看到第幾集…',
+    rows: 2,
+    oninput: () => {
+      noteStatus.textContent = '…';
+      clearTimeout(noteTimer);
+      noteTimer = setTimeout(async () => {
+        const updated = await api('PATCH', `/api/items/${it.id}`, { note: note.value }).catch((e) => toast(e.message));
+        if (!updated) return;
+        const i = state.items.findIndex((x) => x.id === it.id);
+        if (i >= 0) state.items[i] = updated;
+        noteStatus.textContent = '已儲存';
+      }, 600);
+    },
+  });
+  note.value = it.note;
+
+  const overview = h('p', { class: 'overview clamp', onclick: () => overview.classList.toggle('clamp') },
+    it.overview || '（沒有簡介）');
+
+  const meta = [it.year, TYPE_LABEL[it.mediaType], it.score != null && `★ ${it.score.toFixed(1)}`].filter(Boolean).join(' · ');
+
+  return h('div', { class: 'detail' },
+    it.backdrop && h('div', { class: 'hero', style: { backgroundImage: `url("${encodeURI(it.backdrop)}")` } }),
+    h('div', { class: 'detail-head' },
+      it.poster && h('img', { class: 'detail-poster', src: it.poster, alt: '' }),
+      h('div', { class: 'detail-titles' },
+        h('h2', {}, it.title),
+        it.subtitle && h('div', { class: 'sub' }, it.subtitle),
+        h('div', { class: 'meta' }, meta),
+        it.genres.length > 0 && h('div', { class: 'genres' }, it.genres.map((g) => h('span', {}, g))),
+      ),
+    ),
+    statusSeg,
+    stars,
+    it.facts.length > 0 && h('dl', { class: 'facts' }, it.facts.map((f) => [h('dt', {}, f.label), h('dd', {}, f.value)])),
+    overview,
+    h('div', { class: 'note' }, note, noteStatus),
+    h('div', { class: 'actions' },
+      it.url && h('a', { href: it.url, target: '_blank', rel: 'noopener' }, `${SOURCE_LABEL[it.source]} ↗`),
+      h('button', {
+        class: 'text-btn',
+        onclick: async (e) => {
+          e.target.disabled = true;
+          const updated = await api('POST', `/api/items/${it.id}/refresh`).catch((err) => toast(err.message));
+          e.target.disabled = false;
+          if (!updated) return;
+          replaceItem(updated);
+          panel.querySelector('.panel-inner').replaceChildren(detail(updated));
+          toast('資料已更新');
+        },
+      }, '更新資料'),
+      h('button', {
+        class: 'text-btn danger',
+        onclick: async () => {
+          if (!confirm(`從清單移除「${it.title}」？`)) return;
+          await api('DELETE', `/api/items/${it.id}`).catch((e) => toast(e.message));
+          state.items = state.items.filter((x) => x.id !== it.id);
+          state.openId = null;
+          render();
+        },
+      }, '移除'),
+    ),
+  );
+}
+
+// ---------- filters ----------
+$('#type-filter').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  state.type = b.dataset.type;
+  state.openId = null;
+  persist();
+  render();
+});
+$('#status-filter').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  state.status = b.dataset.status;
+  state.openId = null;
+  persist();
+  render();
+});
+
+// ---------- search ----------
+const dialog = $('#search');
+const q = $('#q');
+const results = $('#results');
+const hint = $('#search-hint');
+let searchSeq = 0;
+let searchTimer;
+
+function syncSourceSwitch() {
+  for (const b of $('#source-switch').children) b.classList.toggle('active', b.dataset.source === state.source);
+  if (state.source === 'tmdb' && !state.config.tmdb) {
+    hint.innerHTML = '';
+    hint.append('電影 / 影集需要 TMDB API key。到 themoviedb.org 申請後，寫進 ',
+      h('code', {}, 'apps/watchlist/.env'), '：', h('code', {}, 'TMDB_API_KEY=…'), '，再重啟 app。');
+  } else {
+    hint.textContent = state.source === 'anilist'
+      ? '中文搜不到的話，試試日文或英文片名，或用「電影 / 影集」搜（日本動畫會自動歸類到動畫）'
+      : '';
+  }
+}
+
+function resultRow(r) {
+  const addBtn = h('button', {
+    class: r.itemId ? 'add added' : 'add',
+    disabled: Boolean(r.itemId),
+    onclick: async () => {
+      addBtn.disabled = true;
+      addBtn.textContent = '加入中…';
+      try {
+        const item = await api('POST', '/api/items', { source: r.source, sourceId: r.sourceId });
+        if (!state.items.some((x) => x.id === item.id)) state.items.unshift(item);
+        addBtn.textContent = '✓ 已加入';
+        addBtn.classList.add('added');
+        render();
+      } catch (e) {
+        addBtn.disabled = false;
+        addBtn.textContent = '加入';
+        toast(e.message);
+      }
+    },
+  }, r.itemId ? '✓ 已加入' : '加入');
+
+  return h('li', {},
+    r.poster ? h('img', { src: r.poster, alt: '', loading: 'lazy' }) : h('div', { class: 'thumb-empty' }),
+    h('div', { class: 'r-text' },
+      h('div', { class: 'r-title' }, r.title),
+      r.subtitle && h('div', { class: 'r-sub' }, r.subtitle),
+      h('div', { class: 'r-meta' }, [r.year, r.format ?? TYPE_LABEL[r.mediaType]].filter(Boolean).join(' · ')),
+    ),
+    addBtn,
+  );
+}
+
+async function runSearch() {
+  const text = q.value.trim();
+  const seq = ++searchSeq;
+  if (!text || (state.source === 'tmdb' && !state.config.tmdb)) return results.replaceChildren();
+  results.replaceChildren(h('li', { class: 'loading' }, '搜尋中…'));
+  try {
+    const list = await api('GET', `/api/search?source=${state.source}&q=${encodeURIComponent(text)}`);
+    if (seq !== searchSeq) return;
+    results.replaceChildren(...(list.length ? list.map(resultRow) : [h('li', { class: 'loading' }, '找不到結果')]));
+  } catch (e) {
+    if (seq === searchSeq) results.replaceChildren(h('li', { class: 'loading' }, e.message));
+  }
+}
+
+q.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 350); });
+q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(searchTimer); runSearch(); q.blur(); } });
+
+$('#source-switch').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  state.source = b.dataset.source;
+  persist();
+  syncSourceSwitch();
+  runSearch();
+});
+
+$('#open-search').addEventListener('click', () => {
+  syncSourceSwitch();
+  dialog.showModal();
+  q.focus();
+  if (q.value) runSearch();
+});
+$('#close-search').addEventListener('click', () => dialog.close());
+
+// ---------- boot ----------
+const [config, items] = await Promise.all([api('GET', '/api/config'), api('GET', '/api/items')]);
+state.config = config;
+state.items = items;
+render();
+
+// Pick up changes made on another device when coming back to the app.
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || state.openId || dialog.open) return;
+  state.items = await api('GET', '/api/items').catch(() => state.items);
+  render();
+});

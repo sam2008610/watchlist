@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="待看清單">
+  <meta name="theme-color" content="#0e0f13">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/style.css">
+  <title>待看清單</title>
+</head>
+<body>
+  <header class="top">
+    <h1>待看清單</h1>
+    <button id="open-search" class="icon-btn" aria-label="新增">＋</button>
+  </header>
+
+  <nav class="filters">
+    <div class="chips" id="type-filter">
+      <button data-type="all">全部</button>
+      <button data-type="movie">電影</button>
+      <button data-type="tv">影集</button>
+      <button data-type="anime">動畫</button>
+    </div>
+    <div class="seg" id="status-filter">
+      <button data-status="want">想看 <span></span></button>
+      <button data-status="watching">在看 <span></span></button>
+      <button data-status="done">看完 <span></span></button>
+      <button data-status="dropped">棄坑 <span></span></button>
+    </div>
+  </nav>
+
+  <main>
+    <div id="grid" class="grid"></div>
+    <p id="empty" class="empty" hidden></p>
+  </main>
+
+  <dialog id="search">
+    <div class="sheet">
+      <div class="sheet-head">
+        <div class="seg" id="source-switch">
+          <button data-source="tmdb">電影 / 影集</button>
+          <button data-source="anilist">動畫</button>
+        </div>
+        <button id="close-search" class="text-btn">完成</button>
+      </div>
+      <input id="q" type="search" placeholder="搜尋片名…" autocomplete="off" enterkeyhint="search">
+      <p id="search-hint" class="hint"></p>
+      <ul id="results" class="results"></ul>
+    </div>
+  </dialog>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
