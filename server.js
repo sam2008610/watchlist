@@ -1,4 +1,4 @@
-import { serve, openDb, HttpError } from '../../lib/server.js';
+import { serve, openDb, HttpError } from './lib/server.js';
 import { anilistTitles, details, search, setTitleCache, tmdbEnabled, warm } from './sources.js';
 
 const STATUSES = ['want', 'watching', 'done', 'rec', 'dropped']; // rec = 不能只有我看到

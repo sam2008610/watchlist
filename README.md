@@ -1,0 +1,56 @@
+# 待看清單 Watchlist
+
+自架的電影、影集、動畫待看清單，片名和簡介以台灣用語（zh-TW）為主。
+
+A self-hosted watchlist for movies, TV and anime, with Taiwan Mandarin (zh-TW) titles. Built on [TMDB](https://www.themoviedb.org/) and [AniList](https://anilist.co/).
+
+## 功能
+
+- **封面牆**：點一下封面，詳細資料會在那一列下方展開。
+- **背景**：打開作品時，背景換成那部作品的海報或劇照。
+- **狀態**：想看 / 在看 / 看完 / 不能只有我看到 / 棄坑，另外有 1–5 星評分和筆記。
+- **搜尋**：
+  - 電影和影集用 TMDB，有台灣譯名、台灣演員譯名和繁中簡介。
+  - 動畫用 AniList，每一季分開列出。台灣譯名從 TMDB 對應，季數從原名解析（例：`薬屋のひとりごと 第2期` → `藥師少女的獨語 第二季`）。找不到台灣譯名時，用 AniList 的中文別名，再經 [OpenCC](https://github.com/nk2028/opencc-js) 轉成繁體。
+- **分享**：最多選 9 部，產生一張 JPG，在手機上可以直接分享。
+- **加到主畫面**：手機加到主畫面後，用起來像原生 app。
+- **資料**：存在本機 SQLite，不需要任何雲端服務。
+
+## 執行
+
+需要 Node.js 22.5 以上（用到內建的 `node:sqlite`）。
+
+```sh
+git clone https://github.com/sam2008610/watchlist.git
+cd watchlist
+npm install
+cp .env.example .env    # 填入 TMDB API key（免費申請：https://www.themoviedb.org/settings/api）
+npm start               # http://127.0.0.1:3000
+```
+
+| 環境變數 | 預設值 | 說明 |
+| --- | --- | --- |
+| `PORT` | `3000` | |
+| `HOST` | `127.0.0.1` | 只聽本機。要讓其他裝置連進來，建議用 Tailscale Serve 或反向代理，不要直接改成 `0.0.0.0` |
+| `DATA_DIR` | `./data` | SQLite 資料庫的位置 |
+| `TMDB_API_KEY` | | v3 API key 或 v4 Read Access Token。沒有填的話，只能搜尋動畫 |
+
+**沒有登入機制**：這個 app 是設計給自己一個人在私人網路裡用的，例如透過 [Tailscale](https://tailscale.com/) 連回家裡的電腦。請不要直接開放到公網。
+
+## 架構
+
+```
+server.js        API 路由與 SQLite schema
+sources.js       TMDB / AniList 查詢，統一資料格式，處理台灣譯名的對應
+lib/server.js    零依賴的小型 HTTP 框架
+public/          前端（純 HTML / CSS / JS，不需要建置）
+```
+
+## 資料來源與聲明
+
+- 電影和影集資料來自 [TMDB](https://www.themoviedb.org/)。This product uses the TMDB API but is not endorsed or certified by TMDB.
+- 動畫資料來自 [AniList](https://anilist.co/)。
+
+## License
+
+[MIT](LICENSE)

@@ -300,3 +300,4 @@ body.selecting main { padding-bottom: 110px; }
 }
 .share-actions > * { padding: 13px; font-size: 16px; }
 body.selecting .toast { bottom: calc(env(safe-area-inset-bottom) + 96px); }
+.credits { margin-top: 48px; text-align: center; font-size: 11px; line-height: 1.7; color: var(--muted); opacity: 0.7; }

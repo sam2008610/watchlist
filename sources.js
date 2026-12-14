@@ -3,7 +3,7 @@
 //   backdrop, overview, genres: [], score (0–10), facts: [{label, value}], url }
 import * as OpenCC from 'opencc-js';
 import { Agent, fetch } from 'undici';
-import { HttpError } from '../../lib/server.js';
+import { HttpError } from './lib/server.js';
 
 const TIMEOUT = 8000;
 

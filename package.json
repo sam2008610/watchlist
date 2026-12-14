@@ -1,7 +1,17 @@
 {
   "name": "watchlist",
+  "version": "1.0.0",
+  "description": "Self-hosted movie / TV / anime watchlist with Taiwan (zh-TW) titles, built on TMDB + AniList",
   "private": true,
   "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
   "dependencies": {
     "opencc-js": "^1.4.2",
     "undici": "^8.14.1"
