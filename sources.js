@@ -47,6 +47,12 @@ export function warm() {
   tmdb('/configuration').catch(() => {});
 }
 
+// TMDB's TV-only genres have no zh-TW translation and come back in English.
+const TMDB_GENRE_ZH = {
+  'Action & Adventure': '動作冒險', 'Sci-Fi & Fantasy': '科幻奇幻', 'War & Politics': '戰爭政治',
+  Kids: '兒童', News: '新聞', Reality: '實境', Soap: '肥皂劇', Talk: '脫口秀',
+};
+
 const isJapaneseAnimation = (genreIds, langOrCountries) =>
   genreIds.includes(ANIMATION_GENRE) && langOrCountries.some((x) => x === 'ja' || x === 'JP');
 
@@ -117,7 +123,7 @@ export async function tmdbDetails(sourceId) {
     poster: d.poster_path ? IMG + 'w342' + d.poster_path : null,
     backdrop: d.backdrop_path ? IMG + 'w780' + d.backdrop_path : null,
     overview,
-    genres: d.genres.map((g) => toTW(g.name)), // TMDB's zh-TW genre names are Simplified
+    genres: d.genres.map((g) => TMDB_GENRE_ZH[g.name] ?? toTW(g.name)), // zh-TW names are Simplified, some untranslated
     score: d.vote_count ? Math.round(d.vote_average * 10) / 10 : null,
     facts,
     url: `https://www.themoviedb.org/${kind}/${id}`,
@@ -185,7 +191,7 @@ function translateSuffix(suffix) {
   if (!s) return '';
   for (const [re, fn] of SUFFIX_RULES) {
     const m = s.match(re);
-    if (m) return [fn(m[1]), jpToTW(s.slice(m[0].length).trim())].filter(Boolean).join(' ');
+    if (m) return [fn(m[1]), translateSuffix(s.slice(m[0].length))].filter(Boolean).join(' '); // e.g. 第3期 第2クール
   }
   return jpToTW(s); // e.g. "懐玉・玉折／渋谷事変" → "懷玉・玉折／澀谷事變"
 }
