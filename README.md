@@ -4,6 +4,12 @@
 
 A self-hosted watchlist for movies, TV and anime, with Taiwan Mandarin (zh-TW) titles. Built on [TMDB](https://www.themoviedb.org/) and [AniList](https://anilist.co/).
 
+<p align="center">
+  <img src="docs/demo.gif" width="300" alt="點封面展開詳細資料，背景換成該作品">
+  &nbsp;&nbsp;
+  <img src="docs/desktop.jpg" width="520" alt="桌面版">
+</p>
+
 ## 功能
 
 - **封面牆**：點一下封面，詳細資料會在那一列下方展開。
@@ -15,6 +21,21 @@ A self-hosted watchlist for movies, TV and anime, with Taiwan Mandarin (zh-TW) t
 - **分享**：最多選 9 部，產生一張 JPG，在手機上可以直接分享。
 - **加到主畫面**：手機加到主畫面後，用起來像原生 app。
 - **資料**：存在本機 SQLite，不需要任何雲端服務。
+
+## 畫面
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/m-grid.jpg" width="240"><br><sub>封面牆</sub></td>
+    <td align="center"><img src="docs/m-detail.jpg" width="240"><br><sub>展開詳細資料：背景換成該作品</sub></td>
+    <td align="center"><img src="docs/m-rec.jpg" width="240"><br><sub>不能只有我看到</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/m-search.jpg" width="240"><br><sub>動畫搜尋：自動對應台灣譯名和季數</sub></td>
+    <td align="center"><img src="docs/m-pick.jpg" width="240"><br><sub>分享：選最多 9 部</sub></td>
+    <td align="center"><img src="docs/share-output.jpg" width="240"><br><sub>產生的分享圖</sub></td>
+  </tr>
+</table>
 
 ## 執行
 
