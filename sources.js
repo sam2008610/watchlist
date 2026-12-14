@@ -99,7 +99,7 @@ export async function tmdbDetails(sourceId) {
     poster: d.poster_path ? IMG + 'w342' + d.poster_path : null,
     backdrop: d.backdrop_path ? IMG + 'w780' + d.backdrop_path : null,
     overview,
-    genres: d.genres.map((g) => g.name),
+    genres: d.genres.map((g) => toTW(g.name)), // TMDB's zh-TW genre names are Simplified
     score: d.vote_count ? Math.round(d.vote_average * 10) / 10 : null,
     facts,
     url: `https://www.themoviedb.org/${kind}/${id}`,
