@@ -468,7 +468,7 @@ function syncSourceSwitch() {
   if (state.source === 'tmdb' && !state.config.tmdb) {
     hint.innerHTML = '';
     hint.append('電影 / 影集需要 TMDB API key。到 themoviedb.org 申請後，寫進 ',
-      h('code', {}, 'apps/watchlist/.env'), '：', h('code', {}, 'TMDB_API_KEY=…'), '，再重啟 app。');
+      h('code', {}, '.env'), '：', h('code', {}, 'TMDB_API_KEY=…'), '，再重啟 app。');
   } else {
     hint.textContent = state.source === 'anilist'
       ? '中文搜不到的話，試試日文或英文片名，或用「電影 / 影集」搜（日本動畫會自動歸類到動畫）'
