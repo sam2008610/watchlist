@@ -6,6 +6,8 @@
 
 A self-hosted watchlist for movies, TV and anime, with Taiwan Mandarin (zh-TW) titles. Built on [TMDB](https://www.themoviedb.org/) and [AniList](https://anilist.co/).
 
+<h1 align="center">加了那麼多，還是不會看⋯⋯</h1>
+
 <p align="center">
   <img src="docs/demo.gif" width="320" alt="點封面展開詳細資料，背景換成該作品">
 </p>
