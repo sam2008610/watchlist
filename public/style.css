@@ -25,7 +25,7 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html { background: var(--bg); }
+html { background: var(--bg); overflow-anchor: none; } /* we keep the tapped card in place ourselves */
 body {
   margin: 0;
   font: 15px/1.5 -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", sans-serif;
@@ -37,29 +37,31 @@ body {
 /* ---------- ambient background: the open title's art, blurred and dimmed ---------- */
 #ambient { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
 #ambient .layer {
-  position: absolute; inset: -12%;
-  background-size: cover; background-position: center;
-  filter: blur(56px) saturate(1.4) brightness(0.55);
-  transform: scale(1.08);
+  position: absolute; inset: -2%;
+  background-size: cover; background-position: center top;
+  filter: blur(2px) saturate(1.1) brightness(0.8);
+  transform: scale(1.04);
   opacity: 0;
   transition: opacity 0.7s ease, transform 8s ease-out;
 }
 #ambient .layer.show { opacity: 1; transform: scale(1); }
-/* Wash over the art so text keeps its contrast: lighter at the top, solid toward the bottom. */
+/* The art stays recognizable up top and fades into the page further down, where the text is. */
 #ambient::after {
   content: ''; position: absolute; inset: 0;
   background: linear-gradient(180deg,
-    color-mix(in srgb, var(--bg) 35%, transparent),
-    color-mix(in srgb, var(--bg) 70%, transparent) 60%,
-    color-mix(in srgb, var(--bg) 88%, transparent));
+    color-mix(in srgb, var(--bg) 25%, transparent),
+    color-mix(in srgb, var(--bg) 45%, transparent) 35%,
+    color-mix(in srgb, var(--bg) 78%, transparent) 70%,
+    color-mix(in srgb, var(--bg) 92%, transparent));
 }
 @media (prefers-color-scheme: light) {
-  #ambient .layer { filter: blur(56px) saturate(1.3) brightness(1.1); }
+  #ambient .layer { filter: blur(2px) saturate(1.1) brightness(1.05); }
   #ambient::after {
     background: linear-gradient(180deg,
-      color-mix(in srgb, var(--bg) 55%, transparent),
-      color-mix(in srgb, var(--bg) 82%, transparent) 60%,
-      color-mix(in srgb, var(--bg) 92%, transparent));
+      color-mix(in srgb, var(--bg) 40%, transparent),
+      color-mix(in srgb, var(--bg) 60%, transparent) 35%,
+      color-mix(in srgb, var(--bg) 85%, transparent) 70%,
+      color-mix(in srgb, var(--bg) 94%, transparent));
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -241,3 +243,20 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .toast.show { transform: translate(-50%, 0); opacity: 1; }
 .r-title.pending { opacity: 0.55; transition: opacity 0.2s; }
 .r-title { transition: opacity 0.2s; }
+
+/* ---------- 不能只有我看到 ---------- */
+.chips .rec-chip span { font-size: 12px; opacity: 0.7; }
+.chips .rec-chip.active { background: linear-gradient(135deg, #ff7a45, #f5487f); border-color: transparent; color: #fff; }
+.rec-flame {
+  position: absolute; top: 5px; right: 5px; font-size: 13px; line-height: 1;
+  padding: 3px 4px; border-radius: 6px; background: rgb(0 0 0 / 0.5);
+}
+.detail-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.rec-toggle {
+  font-size: 13px; padding: 6px 12px; border-radius: 999px;
+  border: 1px solid var(--glass-border); color: var(--muted);
+  transition: background 0.2s, color 0.2s, transform 0.1s;
+}
+.rec-toggle:active { transform: scale(0.95); }
+.rec-toggle.on { background: linear-gradient(135deg, #ff7a45, #f5487f); color: #fff; border-color: transparent; font-weight: 600; }
+.seg[hidden] { display: none; }

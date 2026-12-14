@@ -53,6 +53,11 @@ setTitleCache({
   },
 });
 
+// Migration: "不能只有我看到" — titles too good to keep to yourself.
+if (!db.prepare('PRAGMA table_info(items)').all().some((c) => c.name === 'recommended')) {
+  db.exec('ALTER TABLE items ADD COLUMN recommended INTEGER NOT NULL DEFAULT 0');
+}
+
 const toItem = (r) => r && {
   id: r.id,
   source: r.source,
@@ -71,6 +76,7 @@ const toItem = (r) => r && {
   status: r.status,
   myRating: r.my_rating,
   note: r.note,
+  recommended: Boolean(r.recommended),
   addedAt: r.added_at,
   updatedAt: r.updated_at,
 };
@@ -143,11 +149,13 @@ serve({
       const status = patch.status ?? item.status;
       const myRating = 'myRating' in patch ? patch.myRating : item.myRating;
       const note = patch.note ?? item.note;
+      const recommended = patch.recommended ?? item.recommended;
+      if (typeof recommended !== 'boolean') throw new HttpError(400, 'bad recommended');
       if (!STATUSES.includes(status)) throw new HttpError(400, 'bad status');
       if (myRating !== null && !(Number.isInteger(myRating) && myRating >= 1 && myRating <= 5)) throw new HttpError(400, 'bad rating');
       if (typeof note !== 'string' || note.length > 5000) throw new HttpError(400, 'bad note');
-      db.prepare(`UPDATE items SET status = ?, my_rating = ?, note = ?, updated_at = datetime('now') WHERE id = ?`)
-        .run(status, myRating, note, item.id);
+      db.prepare(`UPDATE items SET status = ?, my_rating = ?, note = ?, recommended = ?, updated_at = datetime('now') WHERE id = ?`)
+        .run(status, myRating, note, recommended ? 1 : 0, item.id);
       return getItem(item.id);
     }],
 
