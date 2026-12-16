@@ -22,7 +22,9 @@ A self-hosted watchlist for movies, TV and anime, with Taiwan Mandarin (zh-TW) t
 - **搜尋**：
   - 電影和影集用 TMDB，有台灣譯名、台灣演員譯名和繁中簡介。
   - 動畫用 AniList，每一季分開列出。台灣譯名從 TMDB 對應，季數從原名解析（例：`薬屋のひとりごと 第2期` → `藥師少女的獨語 第二季`）。找不到台灣譯名時，用 AniList 的中文別名，再經 [OpenCC](https://github.com/nk2028/opencc-js) 轉成繁體。
-- **分享**：最多選 9 部，產生一張 JPG，在手機上可以直接分享。
+- **分享**：最多選 9 部，產生一張 JPG，在手機上可以直接分享。有兩種樣式：
+  - **清單**：自訂標題，海報排成格子，下面附片名和年份。
+  - **海報牆**：格子貼齊不留縫，每格用海報的主色當底色，放製作公司或播出平台、片名、集數和類型，下半部是劇照。
 - **加到主畫面**：手機加到主畫面後，用起來像原生 app。
 - **資料**：存在本機 SQLite，不需要任何雲端服務。
 
@@ -37,9 +39,13 @@ A self-hosted watchlist for movies, TV and anime, with Taiwan Mandarin (zh-TW) t
   <tr>
     <td align="center"><img src="docs/m-search.jpg" width="240"><br><sub>動畫搜尋：自動對應台灣譯名和季數</sub></td>
     <td align="center"><img src="docs/m-pick.jpg" width="240"><br><sub>分享：選最多 9 部</sub></td>
-    <td align="center"><img src="docs/share-output.jpg" width="240"><br><sub>產生的分享圖</sub></td>
+    <td align="center"><img src="docs/share-output.jpg" width="240"><br><sub>分享圖：清單</sub></td>
   </tr>
 </table>
+
+分享圖：海報牆
+
+<img src="docs/share-wall.jpg" width="480" alt="海報牆樣式的分享圖">
 
 桌面版：
 

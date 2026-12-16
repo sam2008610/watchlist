@@ -1,4 +1,4 @@
-import { renderShareImage } from './share.js';
+import { renderShareImage, renderWallImage } from './share.js';
 
 // ---------- helpers ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -377,6 +377,12 @@ const shareDialog = $('#share-dialog');
 const shareTitle = $('#share-title');
 let shareBlob = null;
 let shareUrl = null;
+let shareStyle = localStorage.getItem('watchlist:shareStyle') === 'wall' ? 'wall' : 'list';
+
+function syncShareStyle() {
+  for (const b of $('#share-style').children) b.classList.toggle('active', b.dataset.style === shareStyle);
+  shareTitle.hidden = shareStyle === 'wall'; // the wall has no header
+}
 
 function updateSelectBar() {
   const n = state.picked.length;
@@ -433,7 +439,9 @@ async function buildShareImage() {
   $('#do-share').disabled = true;
   try {
     const date = new Date().toLocaleDateString('zh-TW', { year: 'numeric', month: 'numeric', day: 'numeric' });
-    const blob = await renderShareImage(items, { title: shareTitle.value.trim() || defaultShareTitle(items), subtitle: `${items.length} 部 · ${date}` });
+    const blob = shareStyle === 'wall'
+      ? await renderWallImage(items)
+      : await renderShareImage(items, { title: shareTitle.value.trim() || defaultShareTitle(items), subtitle: `${items.length} 部 · ${date}` });
     if (seq !== renderSeq) return;
     if (shareUrl) URL.revokeObjectURL(shareUrl);
     shareBlob = blob;
@@ -454,10 +462,19 @@ $('#select-go').addEventListener('click', () => {
   shareTitle.value = '';
   shareTitle.placeholder = defaultShareTitle(state.picked.map((id) => state.items.find((it) => it.id === id)));
   $('#share-img').hidden = true;
+  syncShareStyle();
   shareDialog.showModal();
   buildShareImage();
 });
 $('#close-share').addEventListener('click', () => shareDialog.close());
+$('#share-style').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || b.dataset.style === shareStyle) return;
+  shareStyle = b.dataset.style;
+  localStorage.setItem('watchlist:shareStyle', shareStyle);
+  syncShareStyle();
+  buildShareImage();
+});
 
 let titleTimer;
 shareTitle.addEventListener('input', (e) => {

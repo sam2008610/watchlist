@@ -179,3 +179,191 @@ export async function renderShareImage(items, { title, subtitle }) {
   return new Promise((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('圖片產生失敗'))), 'image/jpeg', 0.9));
 }
+
+// ---------- poster wall ----------
+// Edge-to-edge tiles, each in a colour picked from its poster: credit line, big title, pills,
+// then the backdrop fading up out of the tile colour.
+
+const wideRes = (url, w) => url?.replace(/image\.tmdb\.org\/t\/p\/w\d+\//, `image.tmdb.org/t/p/${w}/`);
+
+// Most common saturated hue of the poster, darkened so white text sits on it. Near-greyscale
+// posters get a neutral dark tile instead of a muddy colour.
+function tileColor(img) {
+  if (!img) return [230, 14, 16];
+  const c = document.createElement('canvas');
+  c.width = 24;
+  c.height = 36;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(img, 0, 0, 24, 36);
+  const px = g.getImageData(0, 0, 24, 36).data;
+  const bins = Array.from({ length: 12 }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
+  let total = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    const r = px[i] / 255, gg = px[i + 1] / 255, b = px[i + 2] / 255;
+    const max = Math.max(r, gg, b), min = Math.min(r, gg, b);
+    const d = max - min;
+    if (d < 0.08 || max < 0.15) continue;
+    const h = max === r ? ((gg - b) / d + 6) % 6 : max === gg ? (b - r) / d + 2 : (r - gg) / d + 4;
+    const w = d * max;
+    const bin = bins[Math.floor(h * 2) % 12];
+    bin.w += w; bin.r += r * w; bin.g += gg * w; bin.b += b * w;
+    total += w;
+  }
+  const best = bins.reduce((a, b) => (b.w > a.w ? b : a));
+  if (total < 36 || !best.w) return [230, 10, 15];
+  const [r, gg, b] = [best.r / best.w, best.g / best.w, best.b / best.w];
+  const max = Math.max(r, gg, b), min = Math.min(r, gg, b);
+  const d = max - min;
+  const h = (max === r ? ((gg - b) / d + 6) % 6 : max === gg ? (b - r) / d + 2 : (r - gg) / d + 4) * 60;
+  const s = Math.min(70, Math.max(35, (d / (1 - Math.abs(max + min - 1))) * 100));
+  // Yellows and greens read as dark only at lower lightness than blues and reds.
+  const l = h > 40 && h < 170 ? 24 : 30;
+  return [Math.round(h), Math.round(s), l];
+}
+
+const hsla = ([h, s, l], a = 1) => `hsla(${h}, ${s}%, ${l}%, ${a})`;
+
+const fact = (it, label) => it.facts?.find((f) => f.label === label)?.value ?? '';
+
+// Studio for anime, network for TV, director for films; at most two names, like a poster credit.
+function creditLine(it) {
+  if (it.mediaType === 'movie') return fact(it, '導演') ? `導演 ${fact(it, '導演').split('、')[0]}` : '';
+  const names = (it.mediaType === 'anime' && fact(it, '製作')) || fact(it, '播出');
+  return names.split('、').slice(0, 2).join('、');
+}
+
+function lengthPill(it) {
+  const runtime = fact(it, '片長');
+  if (runtime) return runtime.replace(/ 0 分$/, '').replace(/^0 小時 /, '');
+  const form = fact(it, '形式');
+  if (form.startsWith('劇場版')) {
+    const min = form.match(/每集 (\d+) 分/)?.[1];
+    return min ? `${min} 分鐘` : '劇場版';
+  }
+  const seasons = fact(it, '集數').match(/(\d+) 季/)?.[1];
+  if (seasons && Number(seasons) > 1) return `${seasons} 季`;
+  const eps = (fact(it, '集數') || form).match(/(\d+) 集/)?.[1];
+  return eps ? `${eps} 集` : '';
+}
+
+// Largest size (down to min) at which the title fits in maxLines.
+function fitTitle(ctx, text, maxW, maxLines, max, min) {
+  for (let size = max; size >= min; size -= 2) {
+    ctx.font = `900 ${size}px ${FONT}`;
+    const lines = wrap(ctx, text, maxW, maxLines + 1);
+    if (lines.length <= maxLines) return { size, lines };
+  }
+  ctx.font = `900 ${min}px ${FONT}`;
+  return { size: min, lines: wrap(ctx, text, maxW, maxLines) };
+}
+
+function drawTile(ctx, it, poster, art, x, y, w, h) {
+  const s = Math.min(w, h * 0.8) / 360; // layout unit; a 360×450 tile is the 3×3 case
+  const hsl = tileColor(poster);
+  const color = hsla(hsl);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, w, h);
+
+  const padX = 22 * s;
+  const maxW = w - padX * 2;
+  const cx = x + w / 2;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  let cy = y + 30 * s;
+
+  const credit = creditLine(it);
+  if (credit) {
+    const size = Math.round(15 * s);
+    ctx.font = `700 ${size}px ${FONT}`;
+    ctx.fillStyle = 'rgba(255,255,255,0.72)';
+    ctx.letterSpacing = `${1.5 * s}px`;
+    const line = wrap(ctx, credit.toUpperCase(), maxW, 1)[0] ?? '';
+    ctx.fillText(line, cx, cy + size);
+    ctx.letterSpacing = '0px';
+    cy += size + 12 * s;
+  }
+
+  const { size: ts, lines } = fitTitle(ctx, it.title, maxW, 2, Math.round(42 * s), Math.round(26 * s));
+  ctx.fillStyle = '#fff';
+  ctx.shadowColor = 'rgba(0,0,0,0.25)';
+  ctx.shadowBlur = 8 * s;
+  lines.forEach((l, k) => ctx.fillText(l, cx, cy + ts * 0.95 + k * ts * 1.12));
+  ctx.shadowColor = 'transparent';
+  cy += ts * 1.12 * lines.length + 12 * s;
+
+  // Pills: length + first genre (+ year if there's room for nothing else).
+  const genre = it.genres?.find((g) => !(it.mediaType === 'anime' && g === '動畫')); // every anime is 動畫
+  const pills = [lengthPill(it), genre].filter(Boolean);
+  if (pills.length < 2 && it.year) pills.push(String(it.year));
+  const ps = Math.round(15 * s);
+  ctx.font = `700 ${ps}px ${FONT}`;
+  const ph = ps * 1.9;
+  const pgap = 8 * s;
+  let widths = pills.map((p) => ctx.measureText(p).width + ps * 1.5);
+  while (widths.length > 1 && widths.reduce((a, b) => a + b) + pgap * (widths.length - 1) > maxW) {
+    pills.pop();
+    widths.pop();
+  }
+  if (pills.length) {
+    let px = cx - (widths.reduce((a, b) => a + b) + pgap * (widths.length - 1)) / 2;
+    ctx.lineWidth = Math.max(1, 1.5 * s);
+    ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+    ctx.fillStyle = '#fff';
+    pills.forEach((p, k) => {
+      roundRect(ctx, px, cy, widths[k], ph, ph / 2);
+      ctx.stroke();
+      ctx.fillText(p, px + widths[k] / 2, cy + ph * 0.68);
+      px += widths[k] + pgap;
+    });
+    cy += ph;
+  }
+
+  // Art fills the rest, fading in from the tile colour.
+  const artY = cy + 14 * s;
+  const artH = y + h - artY;
+  const pic = art ?? poster;
+  if (pic && artH > 20) {
+    drawCover(ctx, pic, x, artY, w, artH);
+    const fade = ctx.createLinearGradient(0, artY, 0, artY + Math.min(artH * 0.45, 90 * s));
+    fade.addColorStop(0, color);
+    fade.addColorStop(1, hsla(hsl, 0));
+    ctx.fillStyle = fade;
+    ctx.fillRect(x, artY - 1, w, Math.min(artH * 0.45, 90 * s) + 1);
+  }
+  ctx.restore();
+}
+
+export async function renderWallImage(items) {
+  const n = items.length;
+  const cols = columnsFor(n);
+  const rows = Math.ceil(n / cols);
+  const tileW = W / cols;
+  const tileH = Math.round(tileW * 1.25);
+  const H = tileH * rows;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const artW = cols === 1 ? 'w1280' : 'w780';
+  const [posters, arts] = await Promise.all([
+    Promise.all(items.map((it) => loadImage(hiRes(it.poster)))),
+    Promise.all(items.map((it) => loadImage(wideRes(it.backdrop, artW)))),
+  ]);
+
+  items.forEach((it, i) => {
+    const r = Math.floor(i / cols);
+    // A short last row stretches its tiles so the wall has no holes.
+    const inRow = r === rows - 1 ? n - r * cols : cols;
+    const w = W / inRow;
+    const x = (i - r * cols) * w;
+    drawTile(ctx, it, posters[i], arts[i], Math.round(x), r * tileH, Math.ceil(w), tileH);
+  });
+
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('圖片產生失敗'))), 'image/jpeg', 0.9));
+}
